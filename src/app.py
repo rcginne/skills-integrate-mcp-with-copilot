@@ -8,6 +8,9 @@ for extracurricular activities at Mergington High School.
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Depends
+import json
 import os
 from pathlib import Path
 
@@ -18,6 +21,20 @@ app = FastAPI(title="Mergington High School API",
 current_dir = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
           "static")), name="static")
+
+security = HTTPBasic()
+teacher_file = Path(__file__).parent / "teachers.json"
+
+with teacher_file.open(encoding="utf-8") as file:
+    teachers = json.load(file)
+
+
+def require_teacher(credentials: HTTPBasicCredentials = Depends(security)):
+    if credentials.username not in teachers:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    if credentials.password != teachers[credentials.username]:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    return credentials.username
 
 # In-memory activity database
 activities = {
@@ -88,8 +105,17 @@ def get_activities():
     return activities
 
 
+@app.post("/login")
+def login(teacher: str = Depends(require_teacher)):
+    return {"message": f"Logged in as {teacher}", "username": teacher}
+
+
 @app.post("/activities/{activity_name}/signup")
-def signup_for_activity(activity_name: str, email: str):
+def signup_for_activity(
+    activity_name: str,
+    email: str,
+    teacher: str = Depends(require_teacher),
+):
     """Sign up a student for an activity"""
     # Validate activity exists
     if activity_name not in activities:
@@ -111,7 +137,11 @@ def signup_for_activity(activity_name: str, email: str):
 
 
 @app.delete("/activities/{activity_name}/unregister")
-def unregister_from_activity(activity_name: str, email: str):
+def unregister_from_activity(
+    activity_name: str,
+    email: str,
+    teacher: str = Depends(require_teacher),
+):
     """Unregister a student from an activity"""
     # Validate activity exists
     if activity_name not in activities:

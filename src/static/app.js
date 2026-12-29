@@ -3,6 +3,84 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const adminToggle = document.getElementById("admin-toggle");
+  const adminModal = document.getElementById("admin-modal");
+  const adminClose = document.getElementById("admin-close");
+  const adminLoginForm = document.getElementById("admin-login-form");
+  const adminLogout = document.getElementById("admin-logout");
+  const signupContainer = document.getElementById("signup-container");
+
+  function getAdminCredentials() {
+    const encoded = sessionStorage.getItem("teacherCredentials");
+    if (!encoded) return null;
+    return `Basic ${encoded}`;
+  }
+
+  function isAdmin() {
+    return Boolean(getAdminCredentials());
+  }
+
+  function updateAdminUi() {
+    const loggedIn = isAdmin();
+    signupContainer.classList.toggle("hidden", !loggedIn);
+    adminLogout.classList.toggle("hidden", !loggedIn);
+  }
+
+  adminToggle.addEventListener("click", () => {
+    adminModal.classList.remove("hidden");
+  });
+
+  adminClose.addEventListener("click", () => {
+    adminModal.classList.add("hidden");
+  });
+
+  adminModal.addEventListener("click", (event) => {
+    if (event.target === adminModal) {
+      adminModal.classList.add("hidden");
+    }
+  });
+
+  adminLoginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const username = document.getElementById("admin-username").value;
+    const password = document.getElementById("admin-password").value;
+    const encoded = btoa(`${username}:${password}`);
+
+    try {
+      const response = await fetch("/login", {
+        method: "POST",
+        headers: { Authorization: `Basic ${encoded}` },
+      });
+      const result = await response.json();
+
+      if (response.ok) {
+        sessionStorage.setItem("teacherCredentials", encoded);
+        updateAdminUi();
+        adminModal.classList.add("hidden");
+        adminLoginForm.reset();
+        messageDiv.textContent = result.message;
+        messageDiv.className = "success";
+        messageDiv.classList.remove("hidden");
+        fetchActivities();
+      } else {
+        messageDiv.textContent = result.detail || "Login failed";
+        messageDiv.className = "error";
+        messageDiv.classList.remove("hidden");
+      }
+    } catch (error) {
+      messageDiv.textContent = "Unable to log in.";
+      messageDiv.className = "error";
+      messageDiv.classList.remove("hidden");
+      console.error("Login failed:", error);
+    }
+  });
+
+  adminLogout.addEventListener("click", () => {
+    sessionStorage.removeItem("teacherCredentials");
+    updateAdminUi();
+    adminModal.classList.add("hidden");
+    fetchActivities();
+  });
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -30,7 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span>${isAdmin() ? `<button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button>` : ""}</li>`
                   )
                   .join("")}
               </ul>
@@ -80,6 +158,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/unregister?email=${encodeURIComponent(email)}`,
         {
           method: "DELETE",
+          headers: { Authorization: getAdminCredentials() },
         }
       );
 
@@ -124,6 +203,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/signup?email=${encodeURIComponent(email)}`,
         {
           method: "POST",
+          headers: { Authorization: getAdminCredentials() },
         }
       );
 
@@ -156,5 +236,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Initialize app
+  updateAdminUi();
   fetchActivities();
 });
